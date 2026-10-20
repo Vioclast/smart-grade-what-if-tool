@@ -35,18 +35,21 @@ else:
     # ---------- Section 2: Components ----------
     st.header("2. Assessment Components")
 
-    with st.form("add_component_form"):
-        comp_name = st.text_input("Component name (e.g. Quiz, Midterm, Final)")
-        weight = st.number_input("Weight (%)", min_value=0.0, max_value=100.0, step=1.0)
-        is_done = st.checkbox("Already graded?")
-        score = None
-        if is_done:
-            score = st.number_input("Score obtained", min_value=0.0, max_value=100.0, step=1.0)
-        comp_submitted = st.form_submit_button("Add Component")
-        if comp_submitted and comp_name:
+    comp_name = st.text_input("Component name (e.g. Quiz, Midterm, Final)")
+    weight = st.number_input("Weight (%)", min_value=0.0, max_value=100.0, step=1.0)
+    is_done = st.checkbox("Already graded?")
+
+    score = None
+    if is_done:
+        score = st.number_input("Score obtained", min_value=0.0, max_value=100.0, step=1.0)
+
+    if st.button("Add Component"):
+        if comp_name:
             db.add_component(selected_course_id, comp_name, weight, score, is_done)
             st.success(f"Component '{comp_name}' added.")
             st.rerun()
+        else:
+            st.warning("Please enter a component name first.")
 
     components_raw = db.get_components(selected_course_id)
 
@@ -101,3 +104,34 @@ else:
             st.error(f"This target is no longer achievable — you'd need {result['required_score']}%, which is above 100.")
         else:  # achievable
             st.info(f"You need an average score of **{result['required_score']}%** on your remaining components to reach {target_grade}.")
+
+        # ---------- Section 4: What-if slider ----------
+        st.header("4. What-If Slider")
+
+        pending_components = [c for c in components if not c["is_completed"]]
+
+        if not pending_components:
+            st.info("All components are already graded — nothing left to simulate.")
+        else:
+            pending_options = {c["component_name"]: c for c in pending_components}
+            selected_name = st.selectbox("Simulate a score for:", list(pending_options.keys()))
+            selected_component = pending_options[selected_name]
+
+            simulated_score = st.slider(
+                f"If you score this much on {selected_name}:",
+                min_value=0, max_value=100, value=70
+            )
+
+            simulated_components = []
+            for c in components:
+                if c["component_id"] == selected_component["component_id"]:
+                    simulated_components.append({
+                        **c,
+                        "score_obtained": simulated_score,
+                        "is_completed": True
+                    })
+                else:
+                    simulated_components.append(c)
+
+            simulated_grade = calc.calculate_final_grade(simulated_components)
+            st.metric(f"Projected grade if {selected_name} = {simulated_score}", simulated_grade)
