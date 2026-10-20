@@ -2,6 +2,7 @@
 # Main Streamlit interface for the Smart Grade What-If Tool.
 
 import streamlit as st
+import pandas as pd
 import database as db
 import calculator as calc
 
@@ -51,6 +52,36 @@ else:
         else:
             st.warning("Please enter a component name first.")
 
+    # ---------- CSV import (FR-03) ----------
+    st.subheader("Or import components from CSV")
+    uploaded_file = st.file_uploader("Upload CSV file", type="csv")
+
+    if uploaded_file is not None:
+        csv_data = pd.read_csv(uploaded_file)
+        required_columns = {"component_name", "weight_percent"}
+
+        if not required_columns.issubset(csv_data.columns):
+            st.error("CSV must contain at least 'component_name' and 'weight_percent' columns.")
+        else:
+            st.write("Preview:")
+            st.dataframe(csv_data)
+
+            if st.button("Confirm Import"):
+                for _, row in csv_data.iterrows():
+                    name = row["component_name"]
+                    row_weight = row["weight_percent"]
+                    row_score = row["score_obtained"] if "score_obtained" in csv_data.columns else None
+                    row_is_completed = pd.notna(row_score)
+                    db.add_component(
+                        selected_course_id,
+                        name,
+                        row_weight,
+                        row_score if row_is_completed else None,
+                        row_is_completed
+                    )
+                st.success(f"Imported {len(csv_data)} components.")
+                st.rerun()
+
     components_raw = db.get_components(selected_course_id)
 
     if not components_raw:
@@ -86,24 +117,36 @@ else:
         current_grade = calc.calculate_final_grade(components)
         st.metric("Current grade so far", current_grade)
 
-        # ---------- Section 3: Target grade (goal-seeking) ----------
-        st.header("3. Target Grade Calculator")
+        # ---------- Section 3: Target grade range (FR-07) ----------
+        st.header("3. Target Grade Range")
 
-        target_grade = st.number_input(
-            "What final grade do you want to achieve?",
-            min_value=0.0, max_value=100.0, step=1.0, value=75.0
-        )
+        col1, col2 = st.columns(2)
+        with col1:
+            min_target = st.number_input(
+                "Minimum grade you need (e.g. to pass)",
+                min_value=0.0, max_value=100.0, step=1.0, value=50.0
+            )
+        with col2:
+            ideal_target = st.number_input(
+                "Ideal grade you want",
+                min_value=0.0, max_value=100.0, step=1.0, value=85.0
+            )
 
-        result = calc.calculate_required_score(components, target_grade)
+        def show_target_result(label, target, result):
+            if result["status"] == "already_achieved":
+                st.success(f"{label}: already reached! Current grade: {result['current_grade']}")
+            elif result["status"] == "no_components_left":
+                st.error(f"{label}: no components left. Current grade: {result['current_grade']} (not reached).")
+            elif result["status"] == "unrealistic":
+                st.error(f"{label}: not achievable — would need {result['required_score']}%.")
+            else:
+                st.info(f"{label}: need an average of **{result['required_score']}%** on remaining components.")
 
-        if result["status"] == "already_achieved":
-            st.success(f"You've already reached this target! Current grade: {result['current_grade']}")
-        elif result["status"] == "no_components_left":
-            st.error(f"No components left to improve your grade. Current grade: {result['current_grade']} (target not reached).")
-        elif result["status"] == "unrealistic":
-            st.error(f"This target is no longer achievable — you'd need {result['required_score']}%, which is above 100.")
-        else:  # achievable
-            st.info(f"You need an average score of **{result['required_score']}%** on your remaining components to reach {target_grade}.")
+        min_result = calc.calculate_required_score(components, min_target)
+        ideal_result = calc.calculate_required_score(components, ideal_target)
+
+        show_target_result(f"To reach {min_target} (minimum)", min_target, min_result)
+        show_target_result(f"To reach {ideal_target} (ideal)", ideal_target, ideal_result)
 
         # ---------- Section 4: What-if slider ----------
         st.header("4. What-If Slider")
