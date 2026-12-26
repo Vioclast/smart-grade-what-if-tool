@@ -123,21 +123,28 @@ else:
             })
 
         st.write("**Current components:**")
-        header_cols = st.columns([3, 2, 2, 2, 1])
-        header_cols[0].write("Component")
-        header_cols[1].write("Weight (%)")
-        header_cols[2].write("Score")
-        header_cols[3].write("Status")
+        components_table = pd.DataFrame([
+            {
+                "Component": c["component_name"],
+                "Weight (%)": c["weight_percent"],
+                "Score": str(c["score_obtained"]) if c["is_completed"] else "-",
+                "Status": "Done" if c["is_completed"] else "Pending",
+            }
+            for c in components
+        ])
+        st.dataframe(components_table, hide_index=True)
 
-        for c in components:
-            row_cols = st.columns([3, 2, 2, 2, 1])
-            row_cols[0].write(c["component_name"])
-            row_cols[1].write(c["weight_percent"])
-            row_cols[2].write(c["score_obtained"] if c["is_completed"] else "-")
-            row_cols[3].write("Done" if c["is_completed"] else "Pending")
-            if row_cols[4].button("🗑️", key=f"delete_{c['component_id']}", help="Delete this component"):
-                db.delete_component(c["component_id"])
-                st.rerun()
+        delete_options = {
+            f"{c['component_name']} (#{c['component_id']})": c["component_id"] for c in components
+        }
+        delete_label = st.selectbox(
+            "Delete a component",
+            list(delete_options.keys()),
+            key=f"delete_comp_select_{selected_course_id}"
+        )
+        if st.button("Delete Component"):
+            db.delete_component(delete_options[delete_label])
+            st.rerun()
 
         with st.expander("Edit a component"):
             comp_options = {
@@ -277,19 +284,27 @@ else:
     ]
 
     st.write("**Saved results:**")
-    hist_header = st.columns([3, 2, 2, 1])
-    hist_header[0].write("Course")
-    hist_header[1].write("Semester")
-    hist_header[2].write("Final grade")
+    history_table = pd.DataFrame([
+        {
+            "Course": h["course_name"],
+            "Semester": h["semester"],
+            "Final grade": h["final_grade"],
+        }
+        for h in history
+    ])
+    st.dataframe(history_table, hide_index=True)
 
-    for h in history:
-        hist_cols = st.columns([3, 2, 2, 1])
-        hist_cols[0].write(h["course_name"])
-        hist_cols[1].write(h["semester"])
-        hist_cols[2].write(h["final_grade"])
-        if hist_cols[3].button("🗑️", key=f"delete_history_{h['history_id']}", help="Delete this result"):
-            db.delete_history(h["history_id"])
-            st.rerun()
+    history_delete_options = {
+        f"{h['course_name']} ({h['semester']}) #{h['history_id']}": h["history_id"] for h in history
+    }
+    history_delete_label = st.selectbox(
+        "Delete a saved result",
+        list(history_delete_options.keys()),
+        key="delete_history_select"
+    )
+    if st.button("Delete Result"):
+        db.delete_history(history_delete_options[history_delete_label])
+        st.rerun()
 
     averages = calc.semester_averages(history)
 
@@ -314,7 +329,7 @@ else:
                 tooltip=["Semester", "Average grade"],
             )
         )
-        st.altair_chart(trend_chart, use_container_width=True)
+        st.altair_chart(trend_chart, width="stretch")
 
         latest = averages[-1]
         previous = averages[-2]
