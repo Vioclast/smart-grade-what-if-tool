@@ -15,7 +15,7 @@ st.title("Smart Grade What-If Tool")
 # ---------- Section 1: Course management ----------
 st.header("1. Your Courses")
 
-with st.form("add_course_form"):
+with st.form("add_course_form", clear_on_submit=True):
     course_name = st.text_input("Course name")
     semester = st.text_input("Semester (e.g. Semester 3)")
     submitted = st.form_submit_button("Add Course")
@@ -32,9 +32,9 @@ else:
     course_options = {f"{c[1]} ({c[2]})": c[0] for c in courses}
     selected_label = st.selectbox("Select a course", list(course_options.keys()))
     selected_course_id = course_options[selected_label]
+    current_course = next(c for c in courses if c[0] == selected_course_id)
 
     with st.expander("Edit or delete this course"):
-        current_course = next(c for c in courses if c[0] == selected_course_id)
         edit_course_name = st.text_input(
             "Course name", value=current_course[1],
             key=f"edit_course_name_{selected_course_id}"
@@ -94,15 +94,13 @@ else:
 
             if st.button("Confirm Import"):
                 for _, row in csv_data.iterrows():
-                    name = row["component_name"]
-                    row_weight = row["weight_percent"]
                     row_score = row["score_obtained"] if "score_obtained" in csv_data.columns else None
-                    row_is_completed = pd.notna(row_score)
+                    row_is_completed = bool(pd.notna(row_score))
                     db.add_component(
                         selected_course_id,
-                        name,
-                        row_weight,
-                        row_score if row_is_completed else None,
+                        str(row["component_name"]),
+                        float(row["weight_percent"]),
+                        float(row_score) if row_is_completed else None,
                         row_is_completed
                     )
                 st.success(f"Imported {len(csv_data)} components.")
@@ -179,6 +177,17 @@ else:
         current_grade = calc.calculate_final_grade(components)
         st.metric("Current grade so far", current_grade)
 
+        # Save the finished course to history (FR-08)
+        total_weight = sum(c["weight_percent"] for c in components)
+        all_graded = all(c["is_completed"] for c in components)
+        can_save = all_graded and abs(total_weight - 100) < 0.01
+
+        if not can_save:
+            st.caption("To save this course to history, grade every component and make the weights total 100%.")
+        if st.button("Save final grade to history", disabled=not can_save):
+            db.add_history(current_course[1], current_course[2] or "Unknown", current_grade)
+            st.success("Saved to history. See section 5 below.")
+
         # ---------- Section 3: Target grade range (FR-07) ----------
         st.header("3. Target Grade Range")
 
@@ -240,3 +249,64 @@ else:
 
             simulated_grade = calc.calculate_final_grade(simulated_components)
             st.metric(f"Projected grade if {selected_name} = {simulated_score}", simulated_grade)
+
+# ---------- Section 5: Grade history and trends (FR-08, FR-09) ----------
+st.header("5. Grade History and Trends")
+
+with st.form("add_history_form", clear_on_submit=True):
+    hist_course = st.text_input("Past course name")
+    hist_semester = st.text_input("Semester (e.g. Semester 1)")
+    hist_grade = st.number_input("Final grade", min_value=0.0, max_value=100.0, step=1.0)
+    hist_submitted = st.form_submit_button("Add to History")
+    if hist_submitted:
+        if hist_course and hist_semester:
+            db.add_history(hist_course, hist_semester, hist_grade)
+            st.success(f"Saved {hist_course} ({hist_semester}).")
+        else:
+            st.warning("Please fill in the course name and semester.")
+
+history_rows = db.get_history()
+
+if not history_rows:
+    st.info("No history yet. Add a past result above, or save a finished course.")
+else:
+    history = [
+        {"history_id": r[0], "course_name": r[1], "semester": r[2], "final_grade": r[3]}
+        for r in history_rows
+    ]
+
+    st.write("**Saved results:**")
+    hist_header = st.columns([3, 2, 2, 1])
+    hist_header[0].write("Course")
+    hist_header[1].write("Semester")
+    hist_header[2].write("Final grade")
+
+    for h in history:
+        hist_cols = st.columns([3, 2, 2, 1])
+        hist_cols[0].write(h["course_name"])
+        hist_cols[1].write(h["semester"])
+        hist_cols[2].write(h["final_grade"])
+        if hist_cols[3].button("🗑️", key=f"delete_history_{h['history_id']}", help="Delete this result"):
+            db.delete_history(h["history_id"])
+            st.rerun()
+
+    averages = calc.semester_averages(history)
+
+    if len(averages) < 2:
+        st.info("Add results from at least 2 different semesters to see a trend chart.")
+    else:
+        chart_data = pd.DataFrame(
+            {"Average grade": [a["average_grade"] for a in averages]},
+            index=[a["semester_number"] for a in averages]
+        )
+        chart_data.index.name = "Semester"
+        st.line_chart(chart_data)
+
+        latest = averages[-1]
+        previous = averages[-2]
+        difference = round(latest["average_grade"] - previous["average_grade"], 2)
+        st.metric(
+            f"Average grade in {latest['semester']}",
+            latest["average_grade"],
+            delta=difference
+        )

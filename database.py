@@ -12,7 +12,7 @@ def get_connection():
 
 
 def create_tables():
-    """Create the courses and components tables if they don't exist yet."""
+    """Create the courses, components and grade_history tables if they don't exist yet."""
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -33,6 +33,15 @@ def create_tables():
             score_obtained REAL,
             is_completed BOOLEAN NOT NULL DEFAULT 0,
             FOREIGN KEY (course_id) REFERENCES courses (course_id)
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS grade_history (
+            history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            course_name TEXT NOT NULL,
+            semester TEXT NOT NULL,
+            final_grade REAL NOT NULL
         )
     """)
 
@@ -135,6 +144,43 @@ def delete_component(component_id):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM components WHERE component_id = ?", (component_id,))
+    conn.commit()
+    conn.close()
+
+
+# ---------- History functions (FR-08) ----------
+
+def add_history(course_name, semester, final_grade):
+    """Save a final grade. If the same course and semester already exist, replace it."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE FROM grade_history WHERE course_name = ? AND semester = ?",
+        (course_name, semester)
+    )
+    cursor.execute(
+        "INSERT INTO grade_history (course_name, semester, final_grade) VALUES (?, ?, ?)",
+        (course_name, semester, final_grade)
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_history():
+    """Return all saved results as tuples (history_id, course_name, semester, final_grade)."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM grade_history ORDER BY history_id")
+    result = cursor.fetchall()
+    conn.close()
+    return result
+
+
+def delete_history(history_id):
+    """Delete a single saved result."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM grade_history WHERE history_id = ?", (history_id,))
     conn.commit()
     conn.close()
 

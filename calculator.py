@@ -1,5 +1,8 @@
 # calculator.py
-# Handles grade calculations: current final grade and goal-seeking (required score).
+# Handles grade calculations: current final grade, goal-seeking, and semester trends.
+
+import re
+
 
 def calculate_final_grade(components):
     """
@@ -48,3 +51,40 @@ def calculate_required_score(components, target_grade):
         return {"status": "unrealistic", "required_score": round(required_score, 2)}
     else:
         return {"status": "achievable", "required_score": round(required_score, 2)}
+
+
+def semester_averages(history):
+    """
+    Group saved results by semester and return the average grade of each semester.
+    Each item in history is a dict with keys: semester, final_grade.
+
+    Returns a list of dicts (one per semester, in chronological order) with keys:
+    semester, semester_number, average_grade, course_count.
+
+    If every semester label contains a number (e.g. "Semester 2"), that number is
+    used for ordering. Otherwise semesters are ordered by when they were first saved.
+    """
+    groups = {}
+    for item in history:
+        groups.setdefault(item["semester"], []).append(item["final_grade"])
+
+    numbers = {}
+    for label in groups:
+        match = re.search(r"\d+", str(label))
+        numbers[label] = int(match.group()) if match else None
+
+    use_numbers = all(number is not None for number in numbers.values())
+    labels = list(groups.keys())
+    if use_numbers:
+        labels.sort(key=lambda label: numbers[label])
+
+    result = []
+    for position, label in enumerate(labels, start=1):
+        grades = groups[label]
+        result.append({
+            "semester": label,
+            "semester_number": numbers[label] if use_numbers else position,
+            "average_grade": round(sum(grades) / len(grades), 2),
+            "course_count": len(grades),
+        })
+    return result
