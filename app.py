@@ -9,9 +9,33 @@ import calculator as calc
 
 st.set_page_config(page_title="Smart Grade What-If Tool", layout="centered")
 
+def is_demo_mode():
+    """The public demo sets DEMO_MODE = "true" in the Streamlit secrets."""
+    try:
+        return str(st.secrets.get("DEMO_MODE", "false")).lower() == "true"
+    except Exception:
+        return False
+
+
+DEMO_MODE = is_demo_mode()
+
+if DEMO_MODE:
+    # Each visitor gets a private temporary database with sample data.
+    if "demo_db_path" not in st.session_state:
+        st.session_state["demo_db_path"] = db.create_demo_database()
+    db.use_database(st.session_state["demo_db_path"])
+else:
+    db.use_database(db.DEFAULT_DB_NAME)
+
 db.create_tables()
 
 st.title("Smart Grade What-If Tool")
+
+if DEMO_MODE:
+    st.caption(
+        "Demo mode: your data is private to this browser session. "
+        "It resets when you refresh the page."
+    )
 
 # ---------- Section 1: Course management ----------
 st.header("1. Your Courses")

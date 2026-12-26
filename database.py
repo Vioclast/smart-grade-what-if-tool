@@ -1,14 +1,29 @@
 # database.py
 # Handles all database operations for the Smart Grade What-If Tool.
 
+import glob
+import os
 import sqlite3
+import tempfile
+import threading
+import time
+import uuid
 
-DB_NAME = "grades.db"
+DEFAULT_DB_NAME = "grades.db"
+DEMO_PREFIX = "smart_grade_demo_"
+
+# Each thread (one per visitor session) can point to its own database file.
+_local = threading.local()
+
+
+def use_database(path):
+    """Choose which database file the current thread uses."""
+    _local.path = path
 
 
 def get_connection():
-    """Create and return a connection to the SQLite database."""
-    return sqlite3.connect(DB_NAME)
+    """Create and return a connection to the selected SQLite database."""
+    return sqlite3.connect(getattr(_local, "path", DEFAULT_DB_NAME))
 
 
 def create_tables():
@@ -183,6 +198,42 @@ def delete_history(history_id):
     cursor.execute("DELETE FROM grade_history WHERE history_id = ?", (history_id,))
     conn.commit()
     conn.close()
+
+
+# ---------- Demo mode: one private database per visitor ----------
+
+def seed_sample_data():
+    """Fill the current database with sample data for the public demo."""
+    course_id = add_course("Database Systems", "Semester 3")
+    add_component(course_id, "Quiz", 20, 85, True)
+    add_component(course_id, "Midterm", 30, 70, True)
+    add_component(course_id, "Final Exam", 50, None, False)
+
+    add_history("Programming Fundamentals", "Semester 1", 78)
+    add_history("Database Basics", "Semester 1", 82)
+    add_history("Data Structures", "Semester 2", 85)
+
+
+def remove_old_demo_databases(max_age_hours=24):
+    """Delete temporary demo databases that have not been used for a long time."""
+    limit = time.time() - max_age_hours * 3600
+    pattern = os.path.join(tempfile.gettempdir(), f"{DEMO_PREFIX}*.db")
+    for file_path in glob.glob(pattern):
+        try:
+            if os.path.getmtime(file_path) < limit:
+                os.remove(file_path)
+        except OSError:
+            pass
+
+
+def create_demo_database():
+    """Create a new temporary database with sample data and return its path."""
+    remove_old_demo_databases()
+    path = os.path.join(tempfile.gettempdir(), f"{DEMO_PREFIX}{uuid.uuid4().hex}.db")
+    use_database(path)
+    create_tables()
+    seed_sample_data()
+    return path
 
 
 if __name__ == "__main__":
