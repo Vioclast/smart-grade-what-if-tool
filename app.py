@@ -3,6 +3,7 @@
 
 import streamlit as st
 import pandas as pd
+import altair as alt
 import database as db
 import calculator as calc
 
@@ -295,12 +296,25 @@ else:
     if len(averages) < 2:
         st.info("Add results from at least 2 different semesters to see a trend chart.")
     else:
-        chart_data = pd.DataFrame(
-            {"Average grade": [a["average_grade"] for a in averages]},
-            index=[a["semester_number"] for a in averages]
+        chart_data = pd.DataFrame({
+            "Semester": [a["semester_number"] for a in averages],
+            "Average grade": [a["average_grade"] for a in averages],
+        })
+        y_min = max(0, int(chart_data["Average grade"].min() // 10) * 10 - 10)
+        trend_chart = (
+            alt.Chart(chart_data)
+            .mark_line(point=True)
+            .encode(
+                x=alt.X("Semester:O", title="Semester"),
+                y=alt.Y(
+                    "Average grade:Q",
+                    title="Average grade",
+                    scale=alt.Scale(domain=[y_min, 100])
+                ),
+                tooltip=["Semester", "Average grade"],
+            )
         )
-        chart_data.index.name = "Semester"
-        st.line_chart(chart_data)
+        st.altair_chart(trend_chart, use_container_width=True)
 
         latest = averages[-1]
         previous = averages[-2]
