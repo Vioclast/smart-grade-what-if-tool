@@ -33,6 +33,32 @@ else:
     selected_label = st.selectbox("Select a course", list(course_options.keys()))
     selected_course_id = course_options[selected_label]
 
+    with st.expander("Edit or delete this course"):
+        current_course = next(c for c in courses if c[0] == selected_course_id)
+        edit_course_name = st.text_input(
+            "Course name", value=current_course[1],
+            key=f"edit_course_name_{selected_course_id}"
+        )
+        edit_semester = st.text_input(
+            "Semester", value=current_course[2] or "",
+            key=f"edit_course_semester_{selected_course_id}"
+        )
+
+        if st.button("Update Course"):
+            db.update_course(selected_course_id, edit_course_name, edit_semester)
+            st.success("Course updated.")
+            st.rerun()
+
+        st.divider()
+        confirm_delete = st.checkbox(
+            "Yes, delete this course and all of its components",
+            key=f"confirm_delete_course_{selected_course_id}"
+        )
+        if st.button("Delete Course", disabled=not confirm_delete):
+            db.delete_course(selected_course_id)
+            st.success("Course deleted.")
+            st.rerun()
+
     # ---------- Section 2: Components ----------
     st.header("2. Assessment Components")
 
@@ -112,6 +138,42 @@ else:
             row_cols[3].write("Done" if c["is_completed"] else "Pending")
             if row_cols[4].button("🗑️", key=f"delete_{c['component_id']}", help="Delete this component"):
                 db.delete_component(c["component_id"])
+                st.rerun()
+
+        with st.expander("Edit a component"):
+            comp_options = {
+                f"{c['component_name']} (#{c['component_id']})": c for c in components
+            }
+            edit_comp_label = st.selectbox(
+                "Select a component to edit",
+                list(comp_options.keys()),
+                key=f"edit_comp_select_{selected_course_id}"
+            )
+            edit_comp = comp_options[edit_comp_label]
+            cid = edit_comp["component_id"]
+
+            new_comp_name = st.text_input(
+                "Component name", value=edit_comp["component_name"], key=f"edit_comp_name_{cid}"
+            )
+            new_weight = st.number_input(
+                "Weight (%)", min_value=0.0, max_value=100.0, step=1.0,
+                value=float(edit_comp["weight_percent"]), key=f"edit_comp_weight_{cid}"
+            )
+            new_is_done = st.checkbox(
+                "Already graded?", value=edit_comp["is_completed"], key=f"edit_comp_done_{cid}"
+            )
+
+            new_score = None
+            if new_is_done:
+                default_score = edit_comp["score_obtained"] if edit_comp["score_obtained"] is not None else 0.0
+                new_score = st.number_input(
+                    "Score obtained", min_value=0.0, max_value=100.0, step=1.0,
+                    value=float(default_score), key=f"edit_comp_score_{cid}"
+                )
+
+            if st.button("Update Component"):
+                db.update_component(cid, new_comp_name, new_weight, new_score, new_is_done)
+                st.success("Component updated.")
                 st.rerun()
 
         current_grade = calc.calculate_final_grade(components)
