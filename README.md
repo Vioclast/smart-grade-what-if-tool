@@ -8,6 +8,8 @@ Students often ask: "What score do I need on the final exam to reach a B+?" Most
 
 This tool answers that question automatically. You enter your assessment components, and it shows the score you still need.
 
+**Live demo:** https://smart-grade-tool.streamlit.app
+
 ## Features
 
 - **Course management:** add, edit and delete courses
@@ -19,6 +21,17 @@ This tool answers that question automatically. You enter your assessment compone
 - **Grade history:** save final grades for each semester
 - **Trend chart:** see how the average grade changes from semester to semester
 - **Clear messages** when a target is already reached, impossible, or has no components left
+
+## How to use
+
+1. **Add a course.** Enter a course name and a semester, then click Add Course.
+2. **Add assessment components.** Enter the name and weight (%) of each one. Tick "Already graded?" and enter the score if you already have it.
+3. **Check your current grade.** The app shows your grade so far. The weights should add up to 100%.
+4. **Set a target.** Choose a minimum and an ideal grade to see the score you need on the remaining components.
+5. **Try the what-if slider.** Pick a possible score for the pending components and see the final grade.
+6. **Save and track.** Save the final grade to your history and view the semester trend chart.
+
+You can also import many components at once with a CSV file. See the CSV format section below.
 
 ## Tech stack
 
